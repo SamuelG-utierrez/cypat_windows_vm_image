@@ -182,5 +182,6 @@ The GitHub check then proves it on every push. It seeds a throwaway Windows mach
 
 - **Forensics first.** Your script should not delete users, tasks or the backdoor before the forensics questions are answered, or the evidence is gone.
 - **Watch lockouts.** If the script changes cpadmin's password or turns on lockout, log the new password. A revert always gets you back.
+- **Check that uninstalls finish.** winget reports success as soon as an uninstaller hands off to a temporary copy of itself. On the GitHub runner, qBittorrent's silent uninstall (the one winget runs) then stopped at an "Installer Language" dialog and never finished, so have your script confirm the program has left Programs and Features.
 - **Disk use.** Delete scenario snapshots you no longer need in the Snapshot Manager (Ctrl+M).
 - **More scenarios.** Edit the seed scripts (new names, different services), then either run `build-vm.ps1 -VmFolder <new folder>` or, in a VM built by hand, revert to Clean and seed again. Snapshot it as `Vulnerable - scenario 2`. This checks that your script reads the README instead of hard-coding names.
