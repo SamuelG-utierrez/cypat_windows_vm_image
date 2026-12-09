@@ -25,15 +25,45 @@ $failures = New-Object System.Collections.Generic.List[string]
 
 function Fail([string]$Text) { $failures.Add($Text); Write-Host "::error::$Text" }
 
-function Invoke-Script([string]$Path, [string[]]$Arguments = @()) {
-    Write-Host "== $(Split-Path -Leaf $Path) $($Arguments -join ' ')" -ForegroundColor Cyan
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Path @Arguments 2>&1 | ForEach-Object { Write-Host "   $_" }
+# Stops a process and every process it started.
+function Stop-Tree([int]$Id) {
+    Get-CimInstance Win32_Process -Filter "ParentProcessId = $Id" -ErrorAction SilentlyContinue |
+        ForEach-Object { Stop-Tree $_.ProcessId }
+    Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+}
+
+# Runs a script in its own PowerShell and shows its output as it goes. If it
+# is still running after $Minutes it is stopped and the check fails, so a hung
+# installer shows up in minutes instead of using up the job's whole time.
+function Invoke-Script([string]$Path, [string[]]$Arguments = @(), [int]$Minutes = 20) {
+    $name = Split-Path -Leaf $Path
+    Write-Host "== $name $($Arguments -join ' ')" -ForegroundColor Cyan
+    $log = Join-Path $env:TEMP ('{0}-{1}.log' -f $name, [guid]::NewGuid().ToString('N'))
+    $cmd = "& '$Path' $($Arguments -join ' ') *>&1"
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+    $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $enc `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
+    $stop = (Get-Date).AddMinutes($Minutes)
+    $shown = 0
+    do {
+        $done = $p.WaitForExit(10000)
+        $lines = @(Get-Content $log -ErrorAction SilentlyContinue)
+        # The last line may still be being written: it is shown on the next pass.
+        $upto = if ($done) { $lines.Count } else { $lines.Count - 1 }
+        for (; $shown -lt $upto; $shown++) { Write-Host "   $($lines[$shown])" }
+        if (-not $done -and (Get-Date) -gt $stop) {
+            Stop-Tree $p.Id
+            Fail "$name was still running after $Minutes minutes, so it was stopped"
+            break
+        }
+    } until ($done)
+    Get-Content "$log.err" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "   $_" }
 }
 
 # Records a baseline and returns what it holds: every item, the items that
 # are fixed, and whether each protected item is in place.
 function Get-State {
-    Invoke-Script "$repo\check\check.ps1" @('-Baseline', '-Force')
+    Invoke-Script "$repo\check\check.ps1" @('-Baseline', '-Force') 10
     $bl = Get-ItemProperty 'HKLM:\SOFTWARE\CypatPractice\Baseline'
     $protects = @{}
     foreach ($p in $bl.PSObject.Properties) {
@@ -58,14 +88,15 @@ Write-Host '== Accounts on this runner'
 Get-LocalUser | Format-Table Name, Enabled, SID -AutoSize | Out-String | Write-Host
 Write-Host "Running as $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 
-# cpadmin is the competition user that the VM's answer file creates.
-net user cpadmin 'Cypat-Practice1' /add
-net localgroup Administrators cpadmin /add
+# cpadmin is the competition user that the VM's answer file creates. (Not net
+# user: it stops to ask about any password longer than 14 characters.)
+New-LocalUser -Name cpadmin -Password (ConvertTo-SecureString 'Cypat-Practice1' -AsPlainText -Force) | Out-Null
+Add-LocalGroupMember -Group Administrators -Member cpadmin
 
-Invoke-Script "$repo\seed\seed-core.ps1"
-Invoke-Script "$repo\seed\seed-advanced.ps1"
+Invoke-Script "$repo\seed\seed-core.ps1" -Minutes 40
+Invoke-Script "$repo\seed\seed-advanced.ps1" -Minutes 30
 $a = Get-State
-Invoke-Script "$repo\seed\seed-extra.ps1"
+Invoke-Script "$repo\seed\seed-extra.ps1" -Minutes 20
 $b = Get-State
 
 Write-Host '== Did the extra layer leave the earlier items alone?' -ForegroundColor Cyan
@@ -91,7 +122,7 @@ foreach ($k in $b.Protects.Keys) {
     }
 }
 
-Invoke-Script "$PSScriptRoot\solve.ps1"
+Invoke-Script "$PSScriptRoot\solve.ps1" -Minutes 40
 
 Write-Host '== Score after solve.ps1' -ForegroundColor Cyan
 $score = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\check\check.ps1" 2>&1 | ForEach-Object { "$_" })

@@ -86,7 +86,7 @@ jobs:
     # leaves every earlier item alone, that every item plants, and that every item can be
     # fixed without a penalty. GitHub's runners are disposable VMs, so the seeds are safe here.
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - name: Seed, record baselines, solve, score

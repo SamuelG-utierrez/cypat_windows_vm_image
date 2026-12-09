@@ -37,7 +37,8 @@ Start-Service RemoteRegistry
 
 # --- Windows features ---
 foreach ($f in 'SMB1Protocol', 'TelnetClient', 'TFTP', 'IIS-WebServerRole') {
-    Enable-WindowsOptionalFeature -Online -FeatureName $f -All -NoRestart | Out-Null
+    try { Enable-WindowsOptionalFeature -Online -FeatureName $f -All -NoRestart -ErrorAction Stop | Out-Null }
+    catch { Write-Warning "Could not turn on the $f feature: $($_.Exception.Message)" }
 }
 
 # --- Remote access and firewall ---

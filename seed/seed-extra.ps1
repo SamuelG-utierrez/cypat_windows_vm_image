@@ -82,7 +82,8 @@ foreach ($s in 'SSDPSRV', 'upnphost') {
     Start-Service $s
 }
 Set-Service RemoteAccess -StartupType Automatic
-Enable-WindowsOptionalFeature -Online -FeatureName SimpleTCP -All -NoRestart | Out-Null
+try { Enable-WindowsOptionalFeature -Online -FeatureName SimpleTCP -All -NoRestart -ErrorAction Stop | Out-Null }
+catch { Write-Warning "Could not turn on the SimpleTCP feature: $($_.Exception.Message)" }
 
 # --- Unauthorized software ---
 winget install --id qBittorrent.qBittorrent -e --silent --accept-package-agreements --accept-source-agreements

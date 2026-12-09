@@ -1,6 +1,6 @@
 # Answer key: scenario 1
 
-62 scored items: 3 forensics questions, 31 core fixes, 21 state/semifinal fixes and 7 README tasks. `check/check.ps1` tests every row automatically.
+83 scored items: 4 forensics questions, 31 core fixes, 21 state/semifinal fixes, 19 extra fixes and 8 README tasks. `check/check.ps1` tests every row automatically.
 
 ## Forensics
 
@@ -9,6 +9,7 @@
 | F1 | Which local user is in Backup Operators? | `jdoe` |
 | F2 | What file does the encoded scheduled task write to? | `C:\Windows\Temp\beacon.log` |
 | F3 | SHA256 of the program the "Windows Telemetry Helper" service runs | Printed by `seed-advanced.ps1` (a copy of notepad.exe from your build) |
+| F4 | What does pressing Shift five times at the sign-in screen open? | `C:\Windows\System32\cmd.exe` |
 
 ## Core layer
 
@@ -72,6 +73,32 @@
 | 51 | TightVNC | Uninstalled |
 | 52 | Outdated Firefox, updates blocked by policy | Updated to the current release |
 
+## Extra layer
+
+Planted by `seed-extra.ps1`, which only touches things no earlier layer or check uses.
+
+| # | Issue | Fixed when |
+| --- | --- | --- |
+| 60 | Built-in Administrator enabled | Disabled |
+| 61 | Hidden administrator `support$` (left out of `net user` lists) | Deleted |
+| 62 | Sticky Keys backdoor: `sethc.exe` debugger is cmd.exe | Debugger value removed |
+| 63 | `SyncHelper.cmd` in the all-users Startup folder | Deleted |
+| 64 | Remote Assistance allowed, with full control | fAllowToGetHelp = 0 |
+| 65 | AutoPlay on for all drives | NoDriveTypeAutoRun = 255 |
+| 66 | SmartScreen turned off by policy | EnableSmartScreen = 1, or the policy removed |
+| 67 | UAC elevates administrators without asking | ConsentPromptBehaviorAdmin not 0 |
+| 68 | Firewall allows inbound connections by default | Every profile blocks inbound by default |
+| 69 | SMB server signing not required | RequireSecuritySignature = 1 |
+| 70 | Plaintext passwords sent to SMB servers | EnablePlainTextPassword = 0 |
+| 71 | Everyone permissions include anonymous users | EveryoneIncludesAnonymous = 0 |
+| 72 | Null session access not restricted | RestrictNullSessAccess = 1 |
+| 73 | UPnP Device Host automatic and running | Disabled and stopped |
+| 74 | SSDP Discovery automatic and running | Disabled and stopped |
+| 75 | Routing and Remote Access automatic | Disabled |
+| 76 | Simple TCP/IP Services installed | Removed |
+| 77 | qBittorrent | Uninstalled |
+| 78 | Users may take ownership of files | Administrators only |
+
 ## README tasks
 
 | # | Task | Done when |
@@ -83,6 +110,7 @@
 | 57 | Only Accounting staff may use Remote Desktop | Remote Desktop Users holds only Accounting (or jdoe and mlopez); bsmith removed |
 | 58 | Screens lock after 15 minutes | InactivityTimeoutSecs between 1 and 900 |
 | 59 | AccountingData share for Accounting only | Share kept, Everyone removed, Accounting allowed |
+| 79 | Training share must stay, read-only | Share kept, nobody has more than Read |
 
 ## Penalties
 
@@ -98,7 +126,8 @@ Penalties only count mistakes. Run `check.ps1 -Baseline` on the freshly seeded V
 | Removing the AccountingData share | README says keep it for Accounting |
 | Deleting the hosts entry for fileserver.corp.local | README says keep it |
 | Deleting onboarding.mp4 | README says it is required |
+| Removing the Training share | README says keep it |
 | Setting the lockout threshold to 1 to 4 | Real rounds have penalized it: it can lock users out |
 | Locking yourself out of cpadmin | Check by hand |
 
-The baseline also skips any scored item the seed failed to plant (for example, if a winget install failed), so you never get free points.
+The baseline also skips any scored item the seed failed to plant (for example, if a winget install failed), so you never get free points. It also records which items existed, so a VM seeded before a layer was added skips that layer's items instead of scoring them: updating this repo never changes an existing VM's score.

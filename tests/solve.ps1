@@ -19,6 +19,36 @@ function Set-Dword([string]$Path, [string]$Name, [int]$Value) {
     New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType DWord -Force | Out-Null
 }
 
+# Stops a process and every process it started.
+function Stop-Tree([int]$Id) {
+    Get-CimInstance Win32_Process -Filter "ParentProcessId = $Id" -ErrorAction SilentlyContinue |
+        ForEach-Object { Stop-Tree $_.ProcessId }
+    Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+}
+
+function Get-FirefoxVersion {
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    (Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -match 'Mozilla Firefox' } | Select-Object -First 1).DisplayVersion
+}
+
+# Same as Install-Firefox in seed-advanced.ps1: the installer's background
+# tasks can run for a very long time, so never Start-Process -Wait on it.
+function Install-Firefox([string]$Exe, [string]$Version) {
+    $p = Start-Process $Exe -ArgumentList '/S' -PassThru
+    $stop = (Get-Date).AddMinutes(15)
+    while (-not $p.WaitForExit(5000) -and (Get-Date) -lt $stop) {
+        if ($Version -and (Get-FirefoxVersion) -eq $Version -and $stop -gt (Get-Date).AddMinutes(2)) { $stop = (Get-Date).AddMinutes(2) }
+    }
+    if (-not $p.HasExited) {
+        Write-Warning 'The Firefox installer was still running, so it and its background tasks were stopped.'
+        Stop-Tree $p.Id
+    }
+    Get-Process firefox, default-browser-agent -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -like "$env:ProgramFiles\Mozilla Firefox\*" } | Stop-Process -Force
+}
+
 function Set-Answer([int]$N, [string]$Answer) {
     $f = "C:\Users\Public\Desktop\Forensics Question $N.txt"
     if (Test-Path $f) { (Get-Content $f) -replace '^ANSWER:.*$', "ANSWER: $Answer" | Set-Content $f }
@@ -131,7 +161,7 @@ Grant-SmbShareAccess -Name 'Training' -AccountName 'Everyone' -AccessRight Read 
 
 Step 'Software'
 if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
-    foreach ($id in 'WiresharkFoundation.Wireshark', 'Insecure.Nmap', 'GlobalSIP.TightVNC', 'qBittorrent.qBittorrent') {
+    foreach ($id in 'WiresharkFoundation.Wireshark', 'Insecure.Nmap', 'GlavSoft.TightVNC', 'qBittorrent.qBittorrent') {
         winget uninstall --id $id -e --silent --accept-source-agreements
     }
 }
@@ -139,8 +169,11 @@ if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ff = "$env:TEMP\firefox-latest.exe"
 try {
+    $latest = $null
+    try { $latest = (Invoke-RestMethod 'https://product-details.mozilla.org/1.0/firefox_versions.json' -TimeoutSec 15).LATEST_FIREFOX_VERSION } catch { }
     Invoke-WebRequest 'https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US' -OutFile $ff -UseBasicParsing
-    Start-Process $ff -ArgumentList '/S' -Wait
+    Install-Firefox $ff $latest
+    Write-Host "Firefox is now $(Get-FirefoxVersion) (latest is $latest)."
 } catch { Write-Warning "Firefox update failed: $_" }
 Remove-Item $ff -ErrorAction SilentlyContinue
 

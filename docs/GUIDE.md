@@ -2,7 +2,7 @@
 
 Build one Windows 11 VM in VMware Workstation Pro with the scenario planted, snapshot it as `Vulnerable - scenario 1`, and revert to that snapshot before every run of your hardening script. [One command](#one-command-recommended) does all of it; [By hand](#by-hand) does the same in steps.
 
-**Target difficulty:** a state round, leaning toward semifinals. The scenario has 62 scored items (3 forensics questions, 52 fixes, 7 README tasks) plus penalty traps. That is more than most real rounds on purpose: a script that clears it should handle a semifinal image. Penalties only count mistakes your script makes (see [Record the baseline](#5-record-the-baseline)).
+**Target difficulty:** a state round, leaning toward semifinals. The scenario has 83 scored items (4 forensics questions, 71 fixes, 8 README tasks) plus penalty traps. That is more than most real rounds on purpose: a script that clears it should handle a semifinal image. Penalties only count mistakes your script makes (see [Record the baseline](#5-record-the-baseline)).
 
 ## The loop
 
@@ -120,6 +120,7 @@ Inside the VM, signed in as cpadmin:
    Set-ExecutionPolicy Bypass -Scope Process -Force
    C:\seed-tmp\seed\seed-core.ps1
    C:\seed-tmp\seed\seed-advanced.ps1        # optional: -FirefoxVersion 128.0
+   C:\seed-tmp\seed\seed-extra.ps1
    ```
 
 4. Copy the SHA256 the advanced script prints into your notes (forensics Q3).
@@ -142,7 +143,7 @@ This records what is in place before any hardening, and the record is saved in t
 - give a penalty only when something that was in place at baseline is broken, so a default setting or something the seed missed never costs points
 - skip any scored item the seed failed to plant, so you never get free points
 
-It should say all 62 items are vulnerable. If it lists items that are already fixed, re-run that seed step and record again with `-Baseline -Force`.
+It should say all 83 items are vulnerable. If it lists items that are already fixed, re-run that seed step and record again with `-Baseline -Force`.
 
 ### 6. Snapshot: Vulnerable
 
@@ -165,6 +166,17 @@ vmrun start "<path>\<name>.vmx"
 ```
 
 `vmrun.exe` is in the VMware Workstation folder. The one-command build's VM is `Documents\Virtual Machines\CyberPatriot Practice - Windows 11\CyberPatriot Practice - Windows 11.vmx`.
+
+## Adding more items
+
+Put new items in a new seed layer, the way `seed-extra.ps1` adds to the first two, instead of editing an existing seed script, and give every new check a new ID. These rules keep the earlier items safe:
+
+- Don't touch the scenario's existing users (passwords, flags or groups), Defender, the hosts file, Remote Desktop, Print Spooler, Firefox, or the files in Public Music, Videos and Desktop. Setting a password after `seed-core.ps1` has run, for example, makes items 4 to 6 look fixed.
+- Create a registry key only when it is missing: `New-Item -Force` on an existing key wipes its other values.
+- For a user right, write only the right you change, the way `seed-extra.ps1` does, never a whole exported policy.
+- List the new layer's item IDs in `tests/regression.ps1` and add their fixes to `tests/solve.ps1`.
+
+The GitHub check then proves it on every push. It seeds a throwaway Windows machine, records the baseline before and after the new layer, and fails if any earlier item or protected item changed or anything did not plant. It then runs `solve.ps1` and fails unless every item can be fixed without a penalty. A VM seeded before a layer existed skips that layer's items when scoring, so pulling new items never changes its score.
 
 ## Tips
 

@@ -2,3 +2,4 @@
 # or fix, with the reason. tests/regression.ps1 does not fail on these. Every
 # other item must plant and be fixable, on the runner as in the VM.
 # Format: <id> <reason>
+60 the runner signs in as the built-in Administrator, so solve.ps1 leaves that account on

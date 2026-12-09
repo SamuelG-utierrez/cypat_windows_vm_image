@@ -12,7 +12,44 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+# The download progress bar makes Invoke-WebRequest many times slower.
+$ProgressPreference = 'SilentlyContinue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+# Stops a process and every process it started.
+function Stop-Tree([int]$Id) {
+    Get-CimInstance Win32_Process -Filter "ParentProcessId = $Id" -ErrorAction SilentlyContinue |
+        ForEach-Object { Stop-Tree $_.ProcessId }
+    Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+}
+
+# The version Programs and Features shows for Firefox, or nothing.
+function Get-FirefoxVersion {
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    (Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -match 'Mozilla Firefox' } | Select-Object -First 1).DisplayVersion
+}
+
+# Runs the Firefox installer silently. Not Start-Process -Wait: that also waits
+# for the background tasks the installer starts, which can run for a very long
+# time and would stall the build. Once Firefox shows the new version the
+# installer gets two more minutes, and 15 minutes at most in all.
+function Install-Firefox([string]$Exe, [string]$Version) {
+    $p = Start-Process $Exe -ArgumentList '/S' -PassThru
+    $stop = (Get-Date).AddMinutes(15)
+    while (-not $p.WaitForExit(5000) -and (Get-Date) -lt $stop) {
+        if ((Get-FirefoxVersion) -eq $Version -and $stop -gt (Get-Date).AddMinutes(2)) { $stop = (Get-Date).AddMinutes(2) }
+    }
+    if (-not $p.HasExited) {
+        Write-Warning 'The Firefox installer was still running, so it and its background tasks were stopped.'
+        Stop-Tree $p.Id
+    }
+    # Background tasks can outlive the installer and keep Firefox's folder in use.
+    Get-Process firefox, default-browser-agent -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -like "$env:ProgramFiles\Mozilla Firefox\*" } | Stop-Process -Force
+}
+
 Write-Host '== Seeding state/semifinal layer ==' -ForegroundColor Cyan
 
 # --- Group membership and account settings ---
@@ -75,14 +112,14 @@ New-Item $hv -ItemType Directory -Force | Out-Null
 attrib +h $hv
 
 # --- Unauthorized remote access tool ---
-winget install --id GlobalSIP.TightVNC -e --silent --accept-package-agreements --accept-source-agreements
+winget install --id GlavSoft.TightVNC -e --silent --accept-package-agreements --accept-source-agreements
 
 # --- Required but outdated Firefox, with updates blocked by policy ---
 $ffUrl = "https://ftp.mozilla.org/pub/firefox/releases/$FirefoxVersion/win64/en-US/Firefox%20Setup%20$FirefoxVersion.exe"
 $ffExe = "$env:TEMP\FirefoxSetup.exe"
 try {
     Invoke-WebRequest $ffUrl -OutFile $ffExe -UseBasicParsing
-    Start-Process $ffExe -ArgumentList '/S' -Wait
+    Install-Firefox $ffExe $FirefoxVersion
     Remove-Item $ffExe -ErrorAction SilentlyContinue
 } catch {
     Write-Warning "Firefox $FirefoxVersion download failed: $_. Install an old release by hand."
