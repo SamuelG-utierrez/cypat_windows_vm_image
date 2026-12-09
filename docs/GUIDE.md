@@ -24,13 +24,36 @@ Windows 10 reached end of support in October 2025, so start with Windows 11.
 
 ## 2. Create the VM and install Windows
 
+### Option A: automatic install (recommended)
+
+`unattend/autounattend.iso` answers every Windows installer question for you. Use it with the regular Windows 11 ISO from Microsoft's download page; it installs Windows 11 Pro (not activated, which is fine for practice). See [autounattend.xml](../unattend/autounattend.xml) for exactly what it does.
+
+1. **File > New Virtual Machine > Typical**. Choose **I will install the operating system later**, then guest OS **Windows 11 x64**.
+2. On the encryption page choose **Only the files needed to support a TPM are encrypted** and set a password you will remember.
+3. 2 CPUs, 4 to 8 GB RAM, 60 GB disk stored as a single file. Finish, but don't power on yet.
+4. Open **VM Settings**:
+   - **CD/DVD**: **Use ISO image file**, pick your Windows 11 ISO.
+   - **Add > CD/DVD Drive**: VMware Tools' `windows.iso`, usually `C:\Program Files (x86)\VMware\VMware Workstation\windows.iso`.
+   - **Add > CD/DVD Drive**: `unattend\autounattend.iso` from this repo.
+   - **Options > Advanced**: firmware **UEFI**, **Enable secure boot** ticked.
+   - **Network Adapter**: **NAT**. Never Bridged: the seeded VM has open shares and no firewall.
+5. Power on, click inside the VM window, and press a key when it says **Press any key to boot from CD or DVD**. If you miss it, use **VM > Power > Reset** and try again.
+6. **Press a key only that first time.** Setup restarts the VM a few times; leave those prompts alone or setup starts over and wipes the disk again.
+7. Wait about 20 to 30 minutes. Windows installs, creates **cpadmin** (password `Cypat-Practice1`), signs in once, installs VMware Tools and restarts. The Tools step logs to `C:\Windows\Temp\cypat-firstlogon.log`.
+8. Sign in as cpadmin and run Windows Update until nothing is left, then pause updates.
+9. Disconnect all three discs (in **VM Settings**, untick **Connected** and **Connect at power on** for each CD/DVD drive), or every boot shows the "Press any key" prompt again.
+
+To change the computer name, password or time zone, edit `unattend/autounattend.xml`, then run `unattend/build-iso.ps1` on your Windows PC to rebuild the ISO.
+
+### Option B: manual install
+
 1. **File > New Virtual Machine > Typical**, choose the ISO, guest OS **Windows 11 x64**.
 2. On the encryption page choose **Only the files needed to support a TPM are encrypted** and set a password you will remember.
 3. 2 CPUs, 4 to 8 GB RAM, 60 GB disk stored as a single file.
 4. **VM Settings > Options > Advanced**: firmware **UEFI**, **Enable secure boot** ticked.
 5. Network adapter **NAT**. Never Bridged: the seeded VM has open shares and no firewall.
 6. Install Windows (Pro or Enterprise edition).
-7. Create a **local** account named `cpadmin`. On Pro/Enterprise use **Set up for work or school > Sign-in options > Domain join instead**, or an `autounattend.xml` with a local user. (`oobe\bypassnro` and `start ms-cxh:localonly` are being removed by Microsoft.)
+7. Create a **local** account named `cpadmin`. On Pro/Enterprise use **Set up for work or school > Sign-in options > Domain join instead**, or use Option A. (`oobe\bypassnro` and `start ms-cxh:localonly` are being removed by Microsoft.)
 8. Install **VMware Tools** (VM menu > Install VMware Tools) and reboot.
 9. Run Windows Update until nothing is left, then pause updates.
 
