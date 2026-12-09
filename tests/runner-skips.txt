@@ -1,0 +1,4 @@
+# Items and protected items that a GitHub-hosted Windows runner cannot plant
+# or fix, with the reason. tests/regression.ps1 does not fail on these. Every
+# other item must plant and be fixable, on the runner as in the VM.
+# Format: <id> <reason>

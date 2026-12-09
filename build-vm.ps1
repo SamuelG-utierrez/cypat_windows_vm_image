@@ -11,7 +11,7 @@
     3. Installs Windows 11 Pro with no questions asked and signs in as cpadmin.
     4. Inside the VM (vm\guest-build.ps1): installs VMware Tools, waits while you turn off Tamper
        Protection (the one step Windows does not let a script do), installs Windows updates, runs
-       seed-core.ps1 and seed-advanced.ps1, restarts and records the baseline (check.ps1 -Baseline).
+       the three seed scripts, restarts and records the baseline (check.ps1 -Baseline).
     5. When the VM shuts itself down, takes out the install discs and takes the snapshot
        "Vulnerable - scenario 1", then starts the VM.
 
@@ -61,7 +61,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function Say { param([string]$Text, [string]$Color = 'Cyan') Write-Host $Text -ForegroundColor $Color }
 
-foreach ($f in 'vm\guest-build.ps1', 'seed\seed-core.ps1', 'seed\seed-advanced.ps1', 'scenario\README.txt', 'check\check.ps1') {
+foreach ($f in 'vm\guest-build.ps1', 'seed\seed-core.ps1', 'seed\seed-advanced.ps1', 'seed\seed-extra.ps1', 'scenario\README.txt', 'check\check.ps1') {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $f))) { Say "$f is missing. Run build-vm.ps1 from the downloaded repository folder." Red; exit 1 }
 }
 

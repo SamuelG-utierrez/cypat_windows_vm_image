@@ -8,7 +8,7 @@
       Start     copy the build files to C:\CypatBuild, install VMware Tools, wait for Tamper
                 Protection to be turned off, set up automatic sign-in, restart
       Updates   install Windows updates, restarting between rounds (up to 4 rounds)
-      Seed      run seed-core.ps1 and seed-advanced.ps1, then restart
+      Seed      run seed-core.ps1, seed-advanced.ps1 and seed-extra.ps1, then restart
       Baseline  at startup, as SYSTEM (cpadmin's password is blank by then, so it cannot sign
                 in by itself): run check.ps1 -Baseline, remove everything the build added,
                 shut down
@@ -276,7 +276,7 @@ if ($Stage -eq 'Seed') {
     Wait-TamperProtectionOff
     Wait-Network
     Initialize-Winget
-    $results = @((Invoke-Seed 'seed-core.ps1'), (Invoke-Seed 'seed-advanced.ps1'))
+    $results = @((Invoke-Seed 'seed-core.ps1'), (Invoke-Seed 'seed-advanced.ps1'), (Invoke-Seed 'seed-extra.ps1'))
     Set-Content -LiteralPath (Join-Path $Root 'seed-result.txt') -Value ($results -join ', ') -Encoding ASCII
 
     # seed-core.ps1 blanked cpadmin's password, so automatic sign-in stops here. The last stage

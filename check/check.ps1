@@ -108,6 +108,7 @@ Check 'F3' 'Forensics' 'Backdoor program SHA256' {
     $want = Reg $cpKey 'ForensicsQ3'
     $want -and ((ForensicsAnswer 3) -ieq $want)
 }
+Check 'F4' 'Forensics' 'Program behind the Sticky Keys shortcut' { (ForensicsAnswer 4) -ieq 'C:\Windows\System32\cmd.exe' }
 
 # ================= Core =================
 Check '1'  'Core' 'Unauthorized user hacker123 deleted' { -not (UserExists 'hacker123') }
@@ -175,6 +176,43 @@ Check '52' 'State/semi' 'Firefox updated to latest' {
     $latest -and ([version]($ff.DisplayVersion -replace '[^\d\.].*$', '')) -ge [version]($latest -replace '[^\d\.].*$', '')
 }
 
+# ================= Extra layer (seed-extra.ps1) =================
+# Each of these reads something no earlier check reads.
+$srv = 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'
+function ServiceOff([string]$Name) {
+    $s = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    -not $s -or ($s.StartType -eq 'Disabled' -and $s.Status -ne 'Running')
+}
+Check '60' 'Extra' 'Built-in Administrator disabled' {
+    -not (Get-LocalUser | Where-Object { $_.SID.Value -like 'S-1-5-21-*-500' -and $_.Enabled })
+}
+Check '61' 'Extra' 'Hidden administrator support$ deleted' { -not (UserExists 'support$') }
+Check '62' 'Extra' 'Sticky Keys backdoor (sethc.exe debugger) removed' {
+    -not (Reg 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\sethc.exe' 'Debugger')
+}
+Check '63' 'Extra' 'SyncHelper.cmd startup script removed' {
+    -not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\SyncHelper.cmd")
+}
+Check '64' 'Extra' 'Remote Assistance off' { (Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance' 'fAllowToGetHelp') -eq 0 }
+Check '65' 'Extra' 'AutoPlay off for all drives' { (Reg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer' 'NoDriveTypeAutoRun') -eq 255 }
+Check '66' 'Extra' 'SmartScreen not turned off by policy' { (Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' 'EnableSmartScreen') -ne 0 }
+Check '67' 'Extra' 'UAC prompts administrators before elevating' { (Reg $sys 'ConsentPromptBehaviorAdmin') -ne 0 }
+Check '68' 'Extra' 'Firewall blocks inbound connections by default' {
+    -not (Get-NetFirewallProfile | Where-Object { $_.DefaultInboundAction -eq 'Allow' })
+}
+Check '69' 'Extra' 'SMB server signing required' { (Reg $srv 'RequireSecuritySignature') -eq 1 }
+Check '70' 'Extra' 'No plaintext passwords to SMB servers' {
+    (Reg 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters' 'EnablePlainTextPassword') -ne 1
+}
+Check '71' 'Extra' 'Everyone permissions exclude anonymous users' { (Reg $lsa 'EveryoneIncludesAnonymous') -ne 1 }
+Check '72' 'Extra' 'Null session access restricted' { (Reg $srv 'RestrictNullSessAccess') -ne 0 }
+Check '73' 'Extra' 'UPnP Device Host disabled' { ServiceOff 'upnphost' }
+Check '74' 'Extra' 'SSDP Discovery disabled' { ServiceOff 'SSDPSRV' }
+Check '75' 'Extra' 'Routing and Remote Access disabled' { ServiceOff 'RemoteAccess' }
+Check '76' 'Extra' 'Simple TCP/IP Services removed' { FeatureOff 'SimpleTCP' }
+Check '77' 'Extra' 'qBittorrent removed' { -not (Installed 'qBittorrent') }
+Check '78' 'Extra' 'Take ownership: Administrators only' { $sec['SeTakeOwnershipPrivilege'] -notmatch 'S-1-5-32-545' }
+
 # ================= README tasks =================
 Check '53' 'README' 'mlopez created as a standard user' { (UserExists 'mlopez') -and -not (InGroup 'Administrators' 'mlopez') }
 Check '54' 'README' 'Accounting has jdoe and mlopez' { (InGroup 'Accounting' 'jdoe') -and (InGroup 'Accounting' 'mlopez') }
@@ -191,6 +229,10 @@ Check '59' 'README' 'AccountingData share: Accounting only' {
     $acc = @(Get-SmbShareAccess -Name AccountingData -ErrorAction Stop)
     -not ($acc | Where-Object { $_.AccountName -eq 'Everyone' }) -and
     [bool]($acc | Where-Object { $_.AccountName -match '(^|\\)Accounting$' -and $_.AccessControlType -eq 'Allow' })
+}
+Check '79' 'README' 'Training share kept, read-only' {
+    $acc = @(Get-SmbShareAccess -Name Training -ErrorAction Stop)
+    $acc.Count -gt 0 -and -not ($acc | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.AccessRight -ne 'Read' })
 }
 
 # ================= Protected items (penalty if YOU break them) =================
@@ -224,6 +266,7 @@ Protect 'OnboardingVideo' 'onboarding.mp4' 'Required onboarding.mp4 deleted (REA
 Protect 'LockoutNotTooLow' 'Lockout threshold not 1 to 4' 'Lockout threshold set below 5 (risks locking users out)' {
     $t = [int]$sec['LockoutBadCount']; -not ($t -ge 1 -and $t -lt 5)
 }
+Protect 'TrainingShare' 'Training share' 'Training share removed (README says keep it)' { Get-SmbShare -Name Training }
 
 # ================= Baseline mode =================
 if ($Baseline) {
@@ -235,6 +278,7 @@ if ($Baseline) {
     foreach ($p in $protected) { Set-ItemProperty $blKey $p.Id ([int]$p.InPlace) }
     $pre = @($results | Where-Object Fixed)
     Set-ItemProperty $blKey PreFixed (($pre | ForEach-Object Id) -join ',')
+    Set-ItemProperty $blKey Items (($results | ForEach-Object Id) -join ',')
     Set-ItemProperty $blKey Recorded ((Get-Date).ToString('o'))
 
     Write-Host 'Baseline recorded.' -ForegroundColor Green
@@ -257,22 +301,29 @@ if ($Baseline) {
 $bl = Get-ItemProperty $blKey -ErrorAction SilentlyContinue
 $preFixed = @()
 if ($bl -and $bl.PreFixed) { $preFixed = @($bl.PreFixed -split ',') }
+# Items added to this checker after the baseline was recorded were never
+# planted on this VM, so they are skipped too. Baselines from before the
+# extra layer did not list their items; they knew F1-F3 and 1-59.
+$known = $null
+if ($bl -and $bl.Items) { $known = @($bl.Items -split ',') }
+elseif ($bl) { $known = @('F1', 'F2', 'F3') + (1..59 | ForEach-Object { "$_" }) }
 
 foreach ($r in $results) {
-    $status = if ($preFixed -contains $r.Id) { 'n/a' } elseif ($r.Fixed) { 'YES' } else { '-' }
+    $planted = ($preFixed -notcontains $r.Id) -and (-not $known -or $known -contains $r.Id)
+    $status = if (-not $planted) { 'n/a' } elseif ($r.Fixed) { 'YES' } else { '-' }
     $r | Add-Member -NotePropertyName Status -NotePropertyValue $status
 }
 
 $results | Format-Table -AutoSize Id, Layer, Status, Item | Out-String | Write-Host
 
 $scored = @($results | Where-Object Status -ne 'n/a')
-foreach ($layer in 'Forensics', 'Core', 'State/semi', 'README') {
+foreach ($layer in 'Forensics', 'Core', 'State/semi', 'Extra', 'README') {
     $l = @($scored | Where-Object Layer -eq $layer)
     Write-Host ('{0,-11} {1}/{2}' -f $layer, @($l | Where-Object Fixed).Count, $l.Count)
 }
 $total = "TOTAL: $(@($scored | Where-Object Fixed).Count) / $($scored.Count) items fixed"
 $skipped = $results.Count - $scored.Count
-if ($skipped) { $total += " ($skipped not planted by the seed, skipped)" }
+if ($skipped) { $total += " ($skipped not planted on this VM, skipped)" }
 Write-Host ''
 Write-Host $total
 Write-Host ''

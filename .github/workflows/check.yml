@@ -44,7 +44,8 @@ jobs:
             $drive = "$(($img | Get-Volume).DriveLetter):\"
             Get-ChildItem $drive -Recurse | ForEach-Object { Write-Host $_.FullName }
             $want = 'autounattend.xml', 'guest-build.ps1', 'cp-config.json', 'seed\seed-core.ps1', 'seed\seed-advanced.ps1',
-                    'scenario\README.txt', 'scenario\forensics\Forensics Question 1.txt', 'check\check.ps1'
+                    'seed\seed-extra.ps1', 'scenario\README.txt', 'scenario\forensics\Forensics Question 1.txt',
+                    'scenario\extra\Forensics Question 4.txt', 'check\check.ps1'
             foreach ($f in $want) { if (-not (Test-Path -LiteralPath (Join-Path $drive $f))) { Write-Host "::error::$f is missing from the disc"; exit 1 } }
             [xml]$x = Get-Content -LiteralPath (Join-Path $drive 'autounattend.xml') -Raw
             $ns = New-Object System.Xml.XmlNamespaceManager($x.NameTable)
@@ -79,3 +80,16 @@ jobs:
           } finally {
             Dismount-DiskImage -ImagePath $iso | Out-Null
           }
+
+  seed-and-solve:
+    # Seeds a throwaway Windows runner with all three layers, checks that the extra layer
+    # leaves every earlier item alone, that every item plants, and that every item can be
+    # fixed without a penalty. GitHub's runners are disposable VMs, so the seeds are safe here.
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seed, record baselines, solve, score
+        shell: powershell
+        run: .\tests\regression.ps1
+

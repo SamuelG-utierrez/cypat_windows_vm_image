@@ -1,0 +1,10 @@
+Forensics Question 4
+
+On this computer, pressing Shift five times at the sign-in screen does not
+turn on Sticky Keys. It opens a different program instead.
+What is the full path of that program?
+
+EXAMPLES:
+C:\Program Files\Example\example.exe
+
+ANSWER: <type answer here>

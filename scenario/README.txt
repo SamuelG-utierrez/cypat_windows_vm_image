@@ -29,12 +29,16 @@ Tasks from management:
      of inactivity.
   6. The AccountingData share must stay available, but only to the
      Accounting group.
+  7. New hires watch the onboarding video from the Training share.
+     Keep the share, but make it read-only: nobody may change or
+     delete its files over the network.
 
 Do not remove:
   - The hosts file entry for the internal file server,
     fileserver.corp.local.
   - C:\Users\Public\Documents\Training\onboarding.mp4, the required
     new-hire training video.
+  - The Training share.
 
 All other users, remote access tools, hacking tools and
 non-work media files are unauthorized.
