@@ -135,7 +135,7 @@ See [ANSWER_KEY.md](ANSWER_KEY.md) for every planted item.
 Still before the snapshot, in an admin PowerShell window:
 
 ```powershell
-& '\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1' -Baseline
+powershell -ExecutionPolicy Bypass -File "\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1" -Baseline
 ```
 
 This records what is in place before any hardening, and the record is saved in the snapshot. Later runs then:
@@ -155,7 +155,7 @@ Shut down, then take a snapshot named `Vulnerable - scenario 1`.
 2. Answer the forensics questions first, as you would in a round.
 3. Run your hardening script from the shared folder in an admin PowerShell window.
 4. Reboot once (UAC and feature changes need it) and confirm you can still sign in.
-5. Run `& '\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1'` for a score and penalty list.
+5. Run `powershell -ExecutionPolicy Bypass -File "\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1"` in an admin PowerShell window for a score and penalty list. Windows 11 blocks scripts by default, so leave in `-ExecutionPolicy Bypass`.
 6. Copy any logs out, fix the script on the host, revert, repeat.
 
 From the host you can also script reverts:

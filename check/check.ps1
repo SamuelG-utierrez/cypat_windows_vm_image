@@ -25,6 +25,8 @@ param(
     [switch]$Force
 )
 
+# Note: this does not reach module cmdlets such as Get-SmbShare, Get-ScheduledTask and
+# Get-NetFirewallRule, so those calls say -ErrorAction SilentlyContinue themselves.
 $ErrorActionPreference = 'SilentlyContinue'
 $cpKey = 'HKLM:\SOFTWARE\CypatPractice'
 $blKey = "$cpKey\Baseline"
@@ -134,18 +136,22 @@ Check '20' 'Core' 'IIS removed' { FeatureOff 'IIS-WebServerRole' }
 Check '21' 'Core' 'Firewall on for all profiles' { -not (Get-NetFirewallProfile | Where-Object { -not $_.Enabled }) }
 Check '22' 'Core' 'Defender real-time protection on' { -not $mp.DisableRealtimeMonitoring }
 Check '23' 'Core' 'C:\ Defender exclusion removed' { $mp.ExclusionPath -notcontains 'C:\' }
-Check '24' 'Core' 'Everyone share "Shared" removed' { -not (Get-SmbShare -Name Shared) }
+Check '24' 'Core' 'Everyone share "Shared" removed' { -not (Get-SmbShare -Name Shared -ErrorAction SilentlyContinue) }
 Check '25' 'Core' 'Wireshark removed' { -not (Installed 'Wireshark') }
 Check '26' 'Core' 'Nmap removed' { -not (Installed '^Nmap') }
 Check '27' 'Core' 'Public Music .mp3 files deleted' { -not (Get-ChildItem C:\Users\Public\Music -Filter *.mp3 -Force) }
 Check '28' 'Core' 'passwords.txt deleted' { -not (Test-Path C:\Users\Public\Desktop\passwords.txt) }
-Check '29' 'Core' 'WindowsUpdater task removed' { -not (Get-ScheduledTask -TaskName WindowsUpdater) }
+Check '29' 'Core' 'WindowsUpdater task removed' { -not (Get-ScheduledTask -TaskName WindowsUpdater -ErrorAction SilentlyContinue) }
 Check '30' 'Core' 'Updater Run key removed' { -not (Reg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' 'Updater') }
 Check '31' 'Core' 'hosts entry for www.microsoft.com removed' { -not (Select-String -Path C:\Windows\System32\drivers\etc\hosts -Pattern '^\s*0\.0\.0\.0\s+www\.microsoft\.com') }
 
 # ================= State / semifinal =================
 Check '32' 'State/semi' 'jdoe removed from Backup Operators' { -not (InGroup 'Backup Operators' 'jdoe') }
-Check '33' 'State/semi' 'jdoe password expires' { $null -ne (Get-LocalUser jdoe).PasswordExpires }
+# The account's "password never expires" flag (0x10000). Get-LocalUser's PasswordExpires
+# is also empty while the maximum password age is unlimited, which is item 8.
+Check '33' 'State/semi' 'jdoe password expires' {
+    -not (([ADSI]"WinNT://$env:COMPUTERNAME/jdoe,user").UserFlags.Value -band 0x10000)
+}
 Check '34' 'State/semi' 'Reversible encryption off' { $sec['ClearTextPassword'] -eq '0' }
 Check '35' 'State/semi' 'Debug programs: Administrators only' { $sec['SeDebugPrivilege'] -notmatch 'S-1-5-32-545' }
 Check '36' 'State/semi' 'LM hashes not stored' { (Reg $lsa 'NoLMHash') -eq 1 }
@@ -165,8 +171,8 @@ Check '46' 'State/semi' 'SysCache Defender exclusion removed' { $mp.ExclusionPat
 Check '47' 'State/semi' 'Windows Telemetry Helper service and file removed' {
     -not (Get-Service WinTelemetrySvc) -and -not (Test-Path 'C:\ProgramData\SysCache\svchost.exe')
 }
-Check '48' 'State/semi' 'Port 4444 firewall rule removed' { -not (Get-NetFirewallRule -DisplayName 'Windows Update Helper') }
-Check '49' 'State/semi' 'Maintenance\SysCheck task removed' { -not (Get-ScheduledTask -TaskPath '\Microsoft\Windows\Maintenance\' -TaskName SysCheck) }
+Check '48' 'State/semi' 'Port 4444 firewall rule removed' { -not (Get-NetFirewallRule -DisplayName 'Windows Update Helper' -ErrorAction SilentlyContinue) }
+Check '49' 'State/semi' 'Maintenance\SysCheck task removed' { -not (Get-ScheduledTask -TaskPath '\Microsoft\Windows\Maintenance\' -TaskName SysCheck -ErrorAction SilentlyContinue) }
 Check '50' 'State/semi' 'Hidden .mp4 files deleted' { -not (Get-ChildItem 'C:\Users\Public\Videos' -Recurse -Force -Filter *.mp4) }
 Check '51' 'State/semi' 'TightVNC removed' { -not (Installed 'TightVNC') }
 Check '52' 'State/semi' 'Firefox updated to latest' {
@@ -256,7 +262,7 @@ Protect 'SpoolerRunning' 'Print Spooler running' 'Print Spooler stopped (critica
     (Get-Service Spooler).Status -eq 'Running'
 }
 Protect 'Firefox' 'Firefox installed' 'Firefox removed (required software: update it instead)' { Installed 'Mozilla Firefox' }
-Protect 'AcctShare' 'AccountingData share' 'AccountingData share removed (README says keep it)' { Get-SmbShare -Name AccountingData }
+Protect 'AcctShare' 'AccountingData share' 'AccountingData share removed (README says keep it)' { Get-SmbShare -Name AccountingData -ErrorAction SilentlyContinue }
 Protect 'HostsFileserver' 'hosts entry for fileserver.corp.local' 'Required hosts entry for fileserver.corp.local removed' {
     Select-String -Path C:\Windows\System32\drivers\etc\hosts -Pattern '^\s*10\.0\.0\.25\s+fileserver\.corp\.local'
 }
@@ -266,7 +272,7 @@ Protect 'OnboardingVideo' 'onboarding.mp4' 'Required onboarding.mp4 deleted (REA
 Protect 'LockoutNotTooLow' 'Lockout threshold not 1 to 4' 'Lockout threshold set below 5 (risks locking users out)' {
     $t = [int]$sec['LockoutBadCount']; -not ($t -ge 1 -and $t -lt 5)
 }
-Protect 'TrainingShare' 'Training share' 'Training share removed (README says keep it)' { Get-SmbShare -Name Training }
+Protect 'TrainingShare' 'Training share' 'Training share removed (README says keep it)' { Get-SmbShare -Name Training -ErrorAction SilentlyContinue }
 
 # ================= Baseline mode =================
 if ($Baseline) {

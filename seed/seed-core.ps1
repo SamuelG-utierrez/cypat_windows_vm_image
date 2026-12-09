@@ -69,8 +69,10 @@ Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' Updater '
 Add-Content C:\Windows\System32\drivers\etc\hosts "`r`n0.0.0.0 www.microsoft.com"
 
 # --- Record seed time so check.ps1 can tell whether passwords were changed ---
+# (Create the key only if it is missing: New-Item -Force on an existing key would
+# wipe the forensics answer and baseline when this script is run again.)
 $cp = 'HKLM:\SOFTWARE\CypatPractice'
-New-Item $cp -Force | Out-Null
+if (-not (Test-Path $cp)) { New-Item $cp -Force | Out-Null }
 Set-ItemProperty $cp SeedTime ((Get-Date).ToString('o'))
 
 Write-Host 'Core layer done. Run seed-advanced.ps1 next, then reboot.' -ForegroundColor Green

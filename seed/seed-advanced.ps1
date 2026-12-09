@@ -75,7 +75,8 @@ Set-ItemProperty $lsa LmCompatibilityLevel 0
 Set-ItemProperty $lsa RestrictAnonymousSAM 0
 Set-ItemProperty $lsa LimitBlankPasswordUse 0
 $wd = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest'
-New-Item $wd -Force | Out-Null
+# Create keys only if missing: New-Item -Force on an existing key wipes its values.
+if (-not (Test-Path $wd)) { New-Item $wd -Force | Out-Null }
 Set-ItemProperty $wd UseLogonCredential 1
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' DisableCAD 1
 
@@ -84,7 +85,7 @@ Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStat
 
 # --- Windows Update off ---
 $au = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
-New-Item $au -Force | Out-Null
+if (-not (Test-Path $au)) { New-Item $au -Force | Out-Null }
 Set-ItemProperty $au NoAutoUpdate 1
 Stop-Service wuauserv -Force -ErrorAction SilentlyContinue
 Set-Service wuauserv -StartupType Disabled
@@ -125,7 +126,7 @@ try {
     Write-Warning "Firefox $FirefoxVersion download failed: $_. Install an old release by hand."
 }
 $ffPol = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox'
-New-Item $ffPol -Force | Out-Null
+if (-not (Test-Path $ffPol)) { New-Item $ffPol -Force | Out-Null }
 Set-ItemProperty $ffPol DisableAppUpdate 1
 
 # --- README groundwork (the fixes are left for the hardening script) ---

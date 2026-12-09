@@ -392,7 +392,7 @@ $info = @(
 ) + $sharedList + @(
     ''
     'Score a run inside the VM, in an admin PowerShell window:'
-    "  & '\\vmware-host\Shared Folders\$repoShare\check\check.ps1'"
+    "  powershell -ExecutionPolicy Bypass -File `"\\vmware-host\Shared Folders\$repoShare\check\check.ps1`""
 )
 [IO.File]::WriteAllLines($infoFile, [string[]]$info, $utf8)
 
@@ -533,5 +533,5 @@ $report | Where-Object { $_ } | ForEach-Object { Say $_ Yellow }
 Say ''
 Say ('Done in {0:N0} minutes. The VM is starting; sign in as {1} (blank password).' -f ((Get-Date) - $start).TotalMinutes, $user) Green
 Say "Each test run: revert to `"$snapshotName`", run your hardening script, restart, then score it with" Green
-Say "  & '\\vmware-host\Shared Folders\$repoShare\check\check.ps1'" Green
+Say "  powershell -ExecutionPolicy Bypass -File `"\\vmware-host\Shared Folders\$repoShare\check\check.ps1`"" Green
 Say "Details: $infoFile" Green

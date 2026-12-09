@@ -32,7 +32,7 @@ Builds a CyberPatriot-style Windows 11 practice VM in VMware Workstation with on
    ```
 
    It finds your Windows 11 ISO in Downloads (or opens Microsoft's download page), then builds everything. The one step you do yourself: when it says **ACTION NEEDED**, turn off Tamper Protection in the VM's Windows Security window. It takes about 1 to 2 hours (`-SkipUpdates` makes it much quicker).
-4. For each test: revert to the snapshot `Vulnerable - scenario 1`, run your hardening script, restart, then run `\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1` in the VM.
+4. For each test: revert to the snapshot `Vulnerable - scenario 1`, run your hardening script, restart, then score it in the VM, in an admin PowerShell window: `powershell -ExecutionPolicy Bypass -File "\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1"`. (Windows 11 blocks scripts by default, hence `-ExecutionPolicy Bypass`.)
 
 To build it by hand instead, follow [docs/GUIDE.md](docs/GUIDE.md#by-hand).
 
