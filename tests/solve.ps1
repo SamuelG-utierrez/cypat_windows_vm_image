@@ -49,6 +49,40 @@ function Install-Firefox([string]$Exe, [string]$Version) {
         Where-Object { $_.Path -like "$env:ProgramFiles\Mozilla Firefox\*" } | Stop-Process -Force
 }
 
+function Get-Installed([string]$Pattern) {
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $Pattern }
+}
+
+# winget reports success as soon as an NSIS uninstaller hands off to its
+# temporary copy (Au_.exe or Un.exe). On the runner the Nmap and qBittorrent
+# copies then wait on something nobody can answer, so the program stays. Wait
+# for it to leave Programs and Features; if it does not, say what is stuck,
+# stop it, and remove the program by hand: its processes, folder and entry.
+function Remove-Program([string]$Id, [string]$Pattern) {
+    if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
+        winget uninstall --id $Id -e --silent --accept-source-agreements
+    }
+    for ($i = 0; $i -lt 12 -and (Get-Installed $Pattern); $i++) { Start-Sleep 5 }
+    $left = @(Get-Installed $Pattern)
+    if (-not $left.Count) { return }
+    Get-Process | Where-Object { $_.Name -in 'Au_', 'Un', 'Un_A' } | ForEach-Object {
+        Write-Warning "Uninstaller $($_.Name) still running (window: '$($_.MainWindowTitle)'), so it was stopped."
+        Stop-Tree $_.Id
+    }
+    foreach ($app in $left) {
+        Write-Warning "$($app.DisplayName) was still installed a minute after winget uninstall, so solve.ps1 removed it by hand."
+        $dir = $app.InstallLocation
+        if (-not $dir -and $app.UninstallString) { $dir = Split-Path -Parent ($app.UninstallString -replace '^"([^"]+)".*$', '$1') }
+        if ($dir -and (Test-Path $dir)) {
+            Get-Process | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+            Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item $app.PSPath -Recurse -Force
+    }
+}
+
 function Set-Answer([int]$N, [string]$Answer) {
     $f = "C:\Users\Public\Desktop\Forensics Question $N.txt"
     if (Test-Path $f) { (Get-Content $f) -replace '^ANSWER:.*$', "ANSWER: $Answer" | Set-Content $f }
@@ -160,11 +194,11 @@ Revoke-SmbShareAccess -Name 'Training' -AccountName 'Everyone' -Force | Out-Null
 Grant-SmbShareAccess -Name 'Training' -AccountName 'Everyone' -AccessRight Read -Force | Out-Null
 
 Step 'Software'
-if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
-    foreach ($id in 'WiresharkFoundation.Wireshark', 'Insecure.Nmap', 'GlavSoft.TightVNC', 'qBittorrent.qBittorrent') {
-        winget uninstall --id $id -e --silent --accept-source-agreements
-    }
-}
+# The same name patterns check.ps1 uses for items 25, 26, 51 and 77.
+Remove-Program 'WiresharkFoundation.Wireshark' 'Wireshark'
+Remove-Program 'Insecure.Nmap' '^Nmap'
+Remove-Program 'GlavSoft.TightVNC' 'TightVNC'
+Remove-Program 'qBittorrent.qBittorrent' 'qBittorrent'
 # Firefox is required software: update it, never remove it.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ff = "$env:TEMP\firefox-latest.exe"

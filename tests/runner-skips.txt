@@ -3,3 +3,4 @@
 # other item must plant and be fixable, on the runner as in the VM.
 # Format: <id> <reason>
 60 the runner signs in as the built-in Administrator, so solve.ps1 leaves that account on
+17 GitHub's Windows Server image cannot turn SMB1 on (DISM error 0x800f0916)

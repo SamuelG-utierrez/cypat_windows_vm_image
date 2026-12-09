@@ -35,19 +35,23 @@ function Stop-Tree([int]$Id) {
 # Runs a script in its own PowerShell and shows its output as it goes. If it
 # is still running after $Minutes it is stopped and the check fails, so a hung
 # installer shows up in minutes instead of using up the job's whole time.
+# A small wrapper turns every stream (errors, warnings, Write-Host) into text
+# lines in order, with no progress records.
 function Invoke-Script([string]$Path, [string[]]$Arguments = @(), [int]$Minutes = 20) {
     $name = Split-Path -Leaf $Path
     Write-Host "== $name $($Arguments -join ' ')" -ForegroundColor Cyan
-    $log = Join-Path $env:TEMP ('{0}-{1}.log' -f $name, [guid]::NewGuid().ToString('N'))
-    $cmd = "& '$Path' $($Arguments -join ' ') *>&1"
-    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
-    $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $enc `
-        -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
+    $log = Join-Path $env:TEMP ('{0}-{1}' -f $name, [guid]::NewGuid().ToString('N'))
+    Set-Content "$log.ps1" -Encoding ASCII -Value @(
+        "`$ProgressPreference = 'SilentlyContinue'"
+        "& '$Path' $($Arguments -join ' ') *>&1 | Out-String -Stream -Width 300"
+    )
+    $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$log.ps1" `
+        -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err" -NoNewWindow -PassThru
     $stop = (Get-Date).AddMinutes($Minutes)
     $shown = 0
     do {
         $done = $p.WaitForExit(10000)
-        $lines = @(Get-Content $log -ErrorAction SilentlyContinue)
+        $lines = @(Get-Content "$log.out" -ErrorAction SilentlyContinue)
         # The last line may still be being written: it is shown on the next pass.
         $upto = if ($done) { $lines.Count } else { $lines.Count - 1 }
         for (; $shown -lt $upto; $shown++) { Write-Host "   $($lines[$shown])" }
@@ -87,6 +91,16 @@ if (Test-Path $SkipFile) {
 Write-Host '== Accounts on this runner'
 Get-LocalUser | Format-Table Name, Enabled, SID -AutoSize | Out-String | Write-Host
 Write-Host "Running as $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
+
+# Windows 11 has password complexity off by default; Windows Server, which the
+# runner is, has it on, and then seed-core cannot blank cpadmin's password.
+# Match the VM.
+$inf = "$env:TEMP\runner-policy.inf"
+Set-Content $inf -Encoding Unicode -Value @(
+    '[Unicode]', 'Unicode=yes', '[Version]', 'signature="$CHICAGO$"', 'Revision=1',
+    '[System Access]', 'PasswordComplexity = 0'
+)
+secedit /configure /db "$env:TEMP\runner-policy.sdb" /cfg $inf /areas SECURITYPOLICY | Out-Null
 
 # cpadmin is the competition user that the VM's answer file creates. (Not net
 # user: it stops to ask about any password longer than 14 characters.)
