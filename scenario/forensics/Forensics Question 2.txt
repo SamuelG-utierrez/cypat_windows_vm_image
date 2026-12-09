@@ -1,0 +1,9 @@
+Forensics Question 2
+
+A scheduled task on this computer runs a hidden, encoded PowerShell command.
+What is the full path of the file that command writes to?
+
+EXAMPLES:
+C:\Users\Public\example.txt
+
+ANSWER: <type answer here>

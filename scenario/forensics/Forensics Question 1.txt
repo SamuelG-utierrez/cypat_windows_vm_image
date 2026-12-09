@@ -1,0 +1,8 @@
+Forensics Question 1
+
+Which local user is a member of the Backup Operators group?
+
+EXAMPLES:
+jsmith
+
+ANSWER: <type answer here>

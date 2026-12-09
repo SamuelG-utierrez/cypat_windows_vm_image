@@ -1,0 +1,9 @@
+Forensics Question 3
+
+What is the SHA256 hash of the program run by the
+"Windows Telemetry Helper" service?
+
+EXAMPLES:
+0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
+
+ANSWER: <type answer here>
