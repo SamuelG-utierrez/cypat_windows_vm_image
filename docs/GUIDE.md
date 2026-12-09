@@ -1,8 +1,8 @@
 # Building the practice VM
 
-Build one Windows 11 VM in VMware Workstation Pro, save two snapshots (Clean and Vulnerable), and revert to Vulnerable before every run of your hardening script.
+Build one Windows 11 VM in VMware Workstation Pro with the scenario planted, snapshot it as `Vulnerable - scenario 1`, and revert to that snapshot before every run of your hardening script. [One command](#one-command-recommended) does all of it; [By hand](#by-hand) does the same in steps.
 
-**Target difficulty:** a state round, leaning toward semifinals. The scenario has 62 scored items (3 forensics questions, 52 fixes, 7 README tasks) plus penalty traps. That is more than most real rounds on purpose: a script that clears it should handle a semifinal image. Penalties only count mistakes your script makes (see step 6).
+**Target difficulty:** a state round, leaning toward semifinals. The scenario has 62 scored items (3 forensics questions, 52 fixes, 7 README tasks) plus penalty traps. That is more than most real rounds on purpose: a script that clears it should handle a semifinal image. Penalties only count mistakes your script makes (see [Record the baseline](#5-record-the-baseline)).
 
 ## The loop
 
@@ -12,25 +12,68 @@ Build one Windows 11 VM in VMware Workstation Pro, save two snapshots (Clean and
 4. Fix the script on the host.
 5. Go back to step 1.
 
-## 1. What you need
+## What you need
 
 | Item | Details |
 | --- | --- |
 | VMware Workstation Pro | Free for personal use. Download from the Broadcom Support Portal with a free Broadcom account (My Downloads > Free Software Downloads > Workstation Pro). No license key. |
-| Windows 11 ISO | Windows 11 Pro, or the 90-day Windows 11 Enterprise evaluation. Not Home: it has no secpol.msc or gpedit.msc. |
+| Windows 11 ISO | The regular multi-edition ISO from [Microsoft](https://www.microsoft.com/software-download/windows11) (installed as Windows 11 Pro), or the 90-day Windows 11 Enterprise evaluation. Not Home: it has no secpol.msc or gpedit.msc. The one-command build finds the ISO in Downloads or on the Desktop, or opens the download page for you. |
 | Host PC | 16 GB RAM or more, about 80 GB free disk, VT-x/AMD-V on in the BIOS. |
 
 Windows 10 reached end of support in October 2025, so start with Windows 11.
 
-## 2. Create the VM and install Windows
+## One command (recommended)
 
-### Option A: automatic install (recommended)
+`build-vm.ps1` builds the whole VM, the same way `build-vm.ps1` in cypat_windows_server_vm builds the server image: it creates the VM, installs Windows 11, VMware Tools and Windows updates, plants the scenario, records the baseline and takes the snapshot.
+
+1. Install VMware Workstation Pro.
+2. Download this repo (**Code > Download ZIP**) and extract it, for example to your Desktop. If your hardening script's folder (`Cypat_windows_script`) is next to it, the VM gets that folder too.
+3. Optional: download the Windows 11 ISO now from [Microsoft](https://www.microsoft.com/software-download/windows11) (**Windows 11 (multi-edition ISO for x64 devices)**, **English (United States)**) into Downloads. If you skip this, the script opens that page and waits for the download to finish.
+4. Open PowerShell in the repo folder (in File Explorer, click the address bar, type `powershell` and press Enter) and run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\build-vm.ps1
+   ```
+
+5. About 15 to 30 minutes in, the window says **ACTION NEEDED**. In the VM, Windows Security is open on **Virus & threat protection settings**: switch **Tamper Protection** to **Off** and click **Yes**. That is the only thing you do, because Windows doesn't let a script turn it off.
+6. Leave it running. It takes about 1 to 2 hours, mostly Windows updates. The VM restarts several times and shuts itself down at the end.
+
+When it finishes, the VM has the snapshot `Vulnerable - scenario 1` and is starting up. Sign in as **cpadmin** with a blank password (a blank password is one of the planted problems). `build-info.txt` in the VM's folder (`Documents\Virtual Machines\CyberPatriot Practice - Windows 11`) has the details, including any scored item the seed failed to plant.
+
+| Option | What it does |
+| --- | --- |
+| `-IsoPath <file>` | Use this Windows 11 ISO instead of searching for one |
+| `-SkipUpdates` | Don't install Windows updates in the VM (saves 30 to 60 minutes) |
+| `-Edition Eval` | For the Windows 11 Enterprise evaluation ISO. Picked automatically when the file name contains "EVAL" |
+| `-ScriptFolder <folder>` | Share this hardening script folder into the VM, read-only |
+| `-VmFolder <folder>` | Build the VM somewhere else, for example to keep a second scenario |
+| `-MemoryMB`, `-Cpus`, `-DiskGB` | VM size. Defaults: 4096, 2, 64 |
+
+How it differs from building by hand:
+
+- **BIOS instead of UEFI.** The VM then boots the install disc without the "Press any key" prompt. Windows 11 setup is told to skip its TPM and Secure Boot checks, so the VM has no TPM. Nothing in the scenario or the checker uses one.
+- **No Clean snapshot.** To make a different scenario, edit the seed scripts and run `build-vm.ps1 -VmFolder <new folder>`.
+- **Shared folders are set up for you**, read-only: `\\vmware-host\Shared Folders\cypat_windows_vm_image` (this repo) and `\\vmware-host\Shared Folders\Cypat_windows_script` (if it was found).
+- cpadmin's password is `Cypat-Practice1` during the build, until `seed-core.ps1` blanks it.
+
+If something goes wrong:
+
+- **The PowerShell window was closed.** The VM still finishes by itself and shuts down. Then, in **VM Settings**, remove the three CD/DVD drives, delete the `build` folder in the VM's folder, and take a snapshot named `Vulnerable - scenario 1`.
+- **"BUILD STOPPED" in the VM.** The message says why, and `C:\CypatBuild\build.log` in the VM has the details. For most steps, restarting the VM tries the step again.
+- **Windows Setup stops with an error or a question.** Delete the VM (**Manage > Delete from Disk**), check that the ISO is the regular Windows 11 ISO from Microsoft, and run the command again, or build by hand.
+- **"A VM already exists".** Delete the old one in VMware, or pass `-VmFolder`.
+
+## By hand
+
+### 1. Create the VM and install Windows
+
+#### Option A: automatic install with the answer file
 
 `unattend/autounattend.iso` answers every Windows installer question for you. Use it with the regular Windows 11 ISO from Microsoft's download page; it installs Windows 11 Pro (not activated, which is fine for practice). See [autounattend.xml](../unattend/autounattend.xml) for exactly what it does.
 
 1. **File > New Virtual Machine > Typical**. Choose **I will install the operating system later**, then guest OS **Windows 11 x64**.
 2. On the encryption page choose **Only the files needed to support a TPM are encrypted** and set a password you will remember.
-3. 2 CPUs, 4 to 8 GB RAM, 60 GB disk stored as a single file. Finish, but don't power on yet.
+3. 2 CPUs, 4 to 8 GB RAM, 64 GB disk stored as a single file. Finish, but don't power on yet.
 4. Open **VM Settings**:
    - **CD/DVD**: **Use ISO image file**, pick your Windows 11 ISO.
    - **Add > CD/DVD Drive**: VMware Tools' `windows.iso`, usually `C:\Program Files (x86)\VMware\VMware Workstation\windows.iso`.
@@ -45,11 +88,11 @@ Windows 10 reached end of support in October 2025, so start with Windows 11.
 
 To change the computer name, password or time zone, edit `unattend/autounattend.xml`, then run `unattend/build-iso.ps1` on your Windows PC to rebuild the ISO.
 
-### Option B: manual install
+#### Option B: manual install
 
 1. **File > New Virtual Machine > Typical**, choose the ISO, guest OS **Windows 11 x64**.
 2. On the encryption page choose **Only the files needed to support a TPM are encrypted** and set a password you will remember.
-3. 2 CPUs, 4 to 8 GB RAM, 60 GB disk stored as a single file.
+3. 2 CPUs, 4 to 8 GB RAM, 64 GB disk stored as a single file.
 4. **VM Settings > Options > Advanced**: firmware **UEFI**, **Enable secure boot** ticked.
 5. Network adapter **NAT**. Never Bridged: the seeded VM has open shares and no firewall.
 6. Install Windows (Pro or Enterprise edition).
@@ -57,15 +100,15 @@ To change the computer name, password or time zone, edit `unattend/autounattend.
 8. Install **VMware Tools** (VM menu > Install VMware Tools) and reboot.
 9. Run Windows Update until nothing is left, then pause updates.
 
-## 3. Snapshot: Clean
+### 2. Snapshot: Clean
 
 Shut down fully, then **VM > Snapshot > Take Snapshot** named `Clean - updated, Tools installed`.
 
-## 4. Share the repo into the VM
+### 3. Share the repo into the VM
 
 **VM Settings > Options > Shared Folders > Always enabled**, add this repo's folder **read-only**. Inside the VM it appears under `\\vmware-host\Shared Folders\`. Do this before the Vulnerable snapshot so it survives every revert.
 
-## 5. Seed the scenario
+### 4. Seed the scenario
 
 Inside the VM, signed in as cpadmin:
 
@@ -86,7 +129,7 @@ Inside the VM, signed in as cpadmin:
 
 See [ANSWER_KEY.md](ANSWER_KEY.md) for every planted item.
 
-## 6. Record the baseline
+### 5. Record the baseline
 
 Still before the snapshot, in an admin PowerShell window:
 
@@ -101,11 +144,11 @@ This records what is in place before any hardening, and the record is saved in t
 
 It should say all 62 items are vulnerable. If it lists items that are already fixed, re-run that seed step and record again with `-Baseline -Force`.
 
-## 7. Snapshot: Vulnerable
+### 6. Snapshot: Vulnerable
 
 Shut down, then take a snapshot named `Vulnerable - scenario 1`.
 
-## 8. Each test run
+## Each test run
 
 1. **VM > Snapshot > Revert to Snapshot** > `Vulnerable - scenario 1`, power on, sign in as cpadmin.
 2. Answer the forensics questions first, as you would in a round.
@@ -117,13 +160,15 @@ Shut down, then take a snapshot named `Vulnerable - scenario 1`.
 From the host you can also script reverts:
 
 ```
-vmrun revertToSnapshot "<path>\Win11.vmx" "Vulnerable - scenario 1"
-vmrun start "<path>\Win11.vmx"
+vmrun revertToSnapshot "<path>\<name>.vmx" "Vulnerable - scenario 1"
+vmrun start "<path>\<name>.vmx"
 ```
+
+`vmrun.exe` is in the VMware Workstation folder. The one-command build's VM is `Documents\Virtual Machines\CyberPatriot Practice - Windows 11\CyberPatriot Practice - Windows 11.vmx`.
 
 ## Tips
 
 - **Forensics first.** Your script should not delete users, tasks or the backdoor before the forensics questions are answered, or the evidence is gone.
 - **Watch lockouts.** If the script changes cpadmin's password or turns on lockout, log the new password. A revert always gets you back.
 - **Disk use.** Delete scenario snapshots you no longer need in the Snapshot Manager (Ctrl+M).
-- **More scenarios.** Revert to Clean, edit the seed scripts (new names, different services), and snapshot as `Vulnerable - scenario 2`. This checks that your script reads the README instead of hard-coding names.
+- **More scenarios.** Edit the seed scripts (new names, different services), then either run `build-vm.ps1 -VmFolder <new folder>` or, in a VM built by hand, revert to Clean and seed again. Snapshot it as `Vulnerable - scenario 2`. This checks that your script reads the README instead of hard-coding names.

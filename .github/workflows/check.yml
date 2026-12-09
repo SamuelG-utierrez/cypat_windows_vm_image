@@ -1,0 +1,81 @@
+name: Check scripts
+
+# Runs on every push. Parses every PowerShell script with Windows PowerShell 5.1, checks the
+# limits that let a script be pasted into a VM, and builds the install disc that build-vm.ps1
+# makes, then looks inside it. It does not build a VM: GitHub's runners have no VMware.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse every script, ASCII only, under 131,072 characters
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            $text = [IO.File]::ReadAllText($_.FullName)
+            $rel = Resolve-Path -Relative $_.FullName
+            foreach ($e in $errors) { Write-Host "::error file=$rel,line=$($e.Extent.StartLineNumber)::$($e.Message)"; $bad++ }
+            if ($text -match '[^\x00-\x7F]') { Write-Host "::error file=$rel::non-ASCII characters"; $bad++ }
+            if ($text.Length -ge 131072) { Write-Host "::error file=$rel::$($text.Length) characters, over the 131,072 paste limit"; $bad++ }
+            Write-Host ("{0,-32} {1,7:N0} characters, {2} parse errors" -f $rel, $text.Length, @($errors).Count)
+          }
+          if ($bad) { exit 1 }
+
+      - name: Build the install disc and look inside it
+        shell: powershell
+        run: |
+          $vm = Join-Path $env:RUNNER_TEMP 'vm'
+          .\build-vm.ps1 -DiscOnly -VmFolder $vm
+          $iso = Join-Path $vm 'build\cp-build.iso'
+          if (-not (Test-Path $iso)) { Write-Host "::error::$iso was not made"; exit 1 }
+          $img = Mount-DiskImage -ImagePath $iso -PassThru
+          try {
+            $drive = "$(($img | Get-Volume).DriveLetter):\"
+            Get-ChildItem $drive -Recurse | ForEach-Object { Write-Host $_.FullName }
+            $want = 'autounattend.xml', 'guest-build.ps1', 'cp-config.json', 'seed\seed-core.ps1', 'seed\seed-advanced.ps1',
+                    'scenario\README.txt', 'scenario\forensics\Forensics Question 1.txt', 'check\check.ps1'
+            foreach ($f in $want) { if (-not (Test-Path -LiteralPath (Join-Path $drive $f))) { Write-Host "::error::$f is missing from the disc"; exit 1 } }
+            [xml]$x = Get-Content -LiteralPath (Join-Path $drive 'autounattend.xml') -Raw
+            $ns = New-Object System.Xml.XmlNamespaceManager($x.NameTable)
+            $ns.AddNamespace('u', 'urn:schemas-microsoft-com:unattend')
+            $labConfig = $x.SelectNodes('//u:RunSynchronousCommand/u:Path', $ns) | Where-Object { $_.InnerText -match 'LabConfig' }
+            if (@($labConfig).Count -ne 4) { Write-Host '::error::expected 4 LabConfig commands'; exit 1 }
+            if (-not $x.SelectSingleNode('//u:ProductKey/u:Key', $ns)) { Write-Host '::error::no product key for the Pro edition'; exit 1 }
+            if ($x.SelectSingleNode('//u:LocalAccount/u:Name', $ns).InnerText -ne 'cpadmin') { Write-Host '::error::cpadmin is not the local account'; exit 1 }
+            if ($x.SelectSingleNode('//u:FirstLogonCommands//u:CommandLine', $ns).InnerText -notmatch 'guest-build\.ps1') { Write-Host '::error::first sign-in does not start guest-build.ps1'; exit 1 }
+            $cfg = Get-Content -LiteralPath (Join-Path $drive 'cp-config.json') -Raw | ConvertFrom-Json
+            if ($cfg.User -ne 'cpadmin' -or $cfg.SkipUpdates -ne $false) { Write-Host '::error::cp-config.json is wrong'; exit 1 }
+            Write-Host 'The install disc looks right.'
+          } finally {
+            Dismount-DiskImage -ImagePath $iso | Out-Null
+          }
+
+      - name: Evaluation ISO answer file
+        shell: powershell
+        run: |
+          $vm = Join-Path $env:RUNNER_TEMP 'vm-eval'
+          .\build-vm.ps1 -DiscOnly -VmFolder $vm -Edition Eval -SkipUpdates
+          $iso = Join-Path $vm 'build\cp-build.iso'
+          $img = Mount-DiskImage -ImagePath $iso -PassThru
+          try {
+            $drive = "$(($img | Get-Volume).DriveLetter):\"
+            $text = Get-Content -LiteralPath (Join-Path $drive 'autounattend.xml') -Raw
+            [xml]$x = $text
+            if ($text -match 'ProductKey' -or $text -notmatch '/IMAGE/INDEX') { Write-Host '::error::the Eval answer file should pick image 1 and have no key'; exit 1 }
+            $cfg = Get-Content -LiteralPath (Join-Path $drive 'cp-config.json') -Raw | ConvertFrom-Json
+            if ($cfg.SkipUpdates -ne $true) { Write-Host '::error::-SkipUpdates did not reach cp-config.json'; exit 1 }
+            Write-Host 'The Eval answer file looks right.'
+          } finally {
+            Dismount-DiskImage -ImagePath $iso | Out-Null
+          }
