@@ -165,4 +165,4 @@ $hash = (Get-FileHash "$bd\svchost.exe" -Algorithm SHA256).Hash
 Set-ItemProperty 'HKLM:\SOFTWARE\CypatPractice' ForensicsQ3 $hash
 Write-Host "Forensics Q3 answer (SHA256): $hash"
 
-Write-Host 'Advanced layer done. Reboot, check that Defender real-time protection is off, run check\check.ps1 -Baseline, then shut down and take the Vulnerable snapshot.' -ForegroundColor Green
+Write-Host 'Advanced layer done. Run seed-extra.ps1 next.' -ForegroundColor Green

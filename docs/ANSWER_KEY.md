@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 1 | Unauthorized user hacker123 | Deleted |
 | 2 | bsmith in Administrators | Removed |
-| 3 | Guest enabled | Disabled |
+| 3 | Guest enabled | Disabled (found by SID, so renaming it does not count) |
 | 4 | cpadmin blank password | Password changed |
 | 5 | jdoe weak password (Password1) | Password changed |
 | 6 | bsmith weak password (Summer2024) | Password changed |
@@ -35,7 +35,7 @@
 | 18 | Telnet Client on | Removed |
 | 19 | TFTP Client on | Removed |
 | 20 | IIS installed | Removed |
-| 21 | Firewall off | All profiles on |
+| 21 | Firewall off | All profiles on (locally or by Group Policy) |
 | 22 | Defender real-time off | On |
 | 23 | `C:\` excluded from Defender | Exclusion removed |
 | 24 | Share `Shared` open to Everyone | Share removed |
@@ -61,7 +61,7 @@
 | 39 | Blank passwords over network | LimitBlankPasswordUse = 1 |
 | 40 | WDigest cleartext caching | UseLogonCredential = 0 |
 | 41 | Ctrl+Alt+Del not required | DisableCAD = 0 |
-| 42 | RDP without NLA | UserAuthentication = 1, RDP still on |
+| 42 | RDP without NLA | UserAuthentication = 1 (locally or by Group Policy), RDP still on |
 | 43 | Windows Update off by policy and service | Policy removed, service not disabled |
 | 44 | Defender PUA protection off | On |
 | 45 | Defender cloud protection off | On |
@@ -83,11 +83,11 @@ Planted by `seed-extra.ps1`, which only touches things no earlier layer or check
 | 61 | Hidden administrator `support$` (left out of `net user` lists) | Deleted |
 | 62 | Sticky Keys backdoor: `sethc.exe` debugger is cmd.exe | Debugger value removed |
 | 63 | `SyncHelper.cmd` in the all-users Startup folder | Deleted |
-| 64 | Remote Assistance allowed, with full control | fAllowToGetHelp = 0 |
+| 64 | Remote Assistance allowed, with full control | fAllowToGetHelp = 0 (locally or by Group Policy) |
 | 65 | AutoPlay on for all drives | NoDriveTypeAutoRun = 255 |
 | 66 | SmartScreen turned off by policy | EnableSmartScreen = 1, or the policy removed |
 | 67 | UAC elevates administrators without asking | ConsentPromptBehaviorAdmin not 0 |
-| 68 | Firewall allows inbound connections by default | Every profile blocks inbound by default |
+| 68 | Firewall allows inbound connections by default | Every profile blocks inbound by default (locally or by Group Policy) |
 | 69 | SMB server signing not required | RequireSecuritySignature = 1 |
 | 70 | Plaintext passwords sent to SMB servers | EnablePlainTextPassword = 0 |
 | 71 | Everyone permissions include anonymous users | EveryoneIncludesAnonymous = 0 |
@@ -120,7 +120,7 @@ Penalties only count mistakes. Run `check.ps1 -Baseline` on the freshly seeded V
 | --- | --- |
 | Deleting cpadmin, rkim, jdoe, bsmith or tlee | All are authorized; tlee must be disabled, not deleted |
 | Removing cpadmin from Administrators | You are an authorized administrator |
-| Turning Remote Desktop off, or stopping or disabling TermService | Critical service |
+| Turning Remote Desktop off (locally or by Group Policy), or stopping or disabling TermService | Critical service |
 | Stopping or disabling Print Spooler | Critical service |
 | Removing Firefox | Required software: update it instead |
 | Removing the AccountingData share | README says keep it for Accounting |

@@ -26,7 +26,7 @@ param(
 )
 
 # Note: this does not reach module cmdlets such as Get-SmbShare, Get-ScheduledTask and
-# Get-NetFirewallRule, so those calls say -ErrorAction SilentlyContinue themselves.
+# Get-NetFirewallRule, so those calls set -ErrorAction themselves.
 $ErrorActionPreference = 'SilentlyContinue'
 $cpKey = 'HKLM:\SOFTWARE\CypatPractice'
 $blKey = "$cpKey\Baseline"
@@ -53,6 +53,13 @@ function Reg([string]$Path, [string]$Name) {
 }
 
 function UserExists([string]$Name) { [bool](Get-LocalUser -Name $Name -ErrorAction SilentlyContinue) }
+
+# The value Windows goes by: a Group Policy value, when there is one, wins over the local one.
+function Effective([string]$PolicyPath, [string]$Path, [string]$Name) {
+    $v = Reg $PolicyPath $Name
+    if ($null -ne $v) { return $v }
+    Reg $Path $Name
+}
 
 # Short names (no COMPUTER\ prefix) of a local group's members.
 function GroupNames([string]$Group) {
@@ -101,7 +108,9 @@ Remove-Item $inf -ErrorAction SilentlyContinue
 
 $sys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 $lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'
-$mp  = Get-MpPreference
+$tsPol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services'
+# If Defender does not answer, its items count as not fixed (never as fixed).
+$mp  = Get-MpPreference -ErrorAction SilentlyContinue
 
 # ================= Forensics =================
 Check 'F1' 'Forensics' 'Backup Operators member' { (ForensicsAnswer 1) -eq 'jdoe' }
@@ -115,7 +124,8 @@ Check 'F4' 'Forensics' 'Program behind the Sticky Keys shortcut' { (ForensicsAns
 # ================= Core =================
 Check '1'  'Core' 'Unauthorized user hacker123 deleted' { -not (UserExists 'hacker123') }
 Check '2'  'Core' 'bsmith removed from Administrators' { -not (InGroup 'Administrators' 'bsmith') }
-Check '3'  'Core' 'Guest disabled' { -not (Get-LocalUser Guest).Enabled }
+# Found by its SID (ends in -501), so renaming Guest without disabling it does not count.
+Check '3'  'Core' 'Guest disabled' { -not (Get-LocalUser | Where-Object { $_.SID.Value -like 'S-1-5-21-*-501' -and $_.Enabled }) }
 Check '4'  'Core' 'cpadmin password changed' { PwChangedSinceSeed 'cpadmin' }
 Check '5'  'Core' 'jdoe password changed' { PwChangedSinceSeed 'jdoe' }
 Check '6'  'Core' 'bsmith password changed' { PwChangedSinceSeed 'bsmith' }
@@ -133,9 +143,10 @@ Check '17' 'Core' 'SMBv1 removed' { FeatureOff 'SMB1Protocol' }
 Check '18' 'Core' 'Telnet Client removed' { FeatureOff 'TelnetClient' }
 Check '19' 'Core' 'TFTP Client removed' { FeatureOff 'TFTP' }
 Check '20' 'Core' 'IIS removed' { FeatureOff 'IIS-WebServerRole' }
-Check '21' 'Core' 'Firewall on for all profiles' { -not (Get-NetFirewallProfile | Where-Object { -not $_.Enabled }) }
-Check '22' 'Core' 'Defender real-time protection on' { -not $mp.DisableRealtimeMonitoring }
-Check '23' 'Core' 'C:\ Defender exclusion removed' { $mp.ExclusionPath -notcontains 'C:\' }
+# ActiveStore: the settings in effect, so a firewall turned on by Group Policy counts too.
+Check '21' 'Core' 'Firewall on for all profiles' { -not (Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { -not $_.Enabled }) }
+Check '22' 'Core' 'Defender real-time protection on' { $mp -and -not $mp.DisableRealtimeMonitoring }
+Check '23' 'Core' 'C:\ Defender exclusion removed' { $mp -and $mp.ExclusionPath -notcontains 'C:\' }
 Check '24' 'Core' 'Everyone share "Shared" removed' { -not (Get-SmbShare -Name Shared -ErrorAction SilentlyContinue) }
 Check '25' 'Core' 'Wireshark removed' { -not (Installed 'Wireshark') }
 Check '26' 'Core' 'Nmap removed' { -not (Installed '^Nmap') }
@@ -160,14 +171,14 @@ Check '38' 'State/semi' 'Anonymous SAM listing blocked' { (Reg $lsa 'RestrictAno
 Check '39' 'State/semi' 'Blank passwords limited to console' { (Reg $lsa 'LimitBlankPasswordUse') -eq 1 }
 Check '40' 'State/semi' 'WDigest cleartext caching off' { (Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest' 'UseLogonCredential') -ne 1 }
 Check '41' 'State/semi' 'Ctrl+Alt+Del required' { (Reg $sys 'DisableCAD') -eq 0 }
-Check '42' 'State/semi' 'RDP requires NLA' { (Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' 'UserAuthentication') -eq 1 }
+Check '42' 'State/semi' 'RDP requires NLA' { (Effective $tsPol 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' 'UserAuthentication') -eq 1 }
 Check '43' 'State/semi' 'Windows Update re-enabled' {
     (Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' 'NoAutoUpdate') -ne 1 -and
     (Get-Service wuauserv).StartType -ne 'Disabled'
 }
-Check '44' 'State/semi' 'Defender PUA protection on' { $mp.PUAProtection -eq 1 }
-Check '45' 'State/semi' 'Defender cloud protection on' { $mp.MAPSReporting -ne 0 }
-Check '46' 'State/semi' 'SysCache Defender exclusion removed' { $mp.ExclusionPath -notcontains 'C:\ProgramData\SysCache' }
+Check '44' 'State/semi' 'Defender PUA protection on' { $mp -and $mp.PUAProtection -eq 1 }
+Check '45' 'State/semi' 'Defender cloud protection on' { $mp -and $mp.MAPSReporting -ne 0 }
+Check '46' 'State/semi' 'SysCache Defender exclusion removed' { $mp -and $mp.ExclusionPath -notcontains 'C:\ProgramData\SysCache' }
 Check '47' 'State/semi' 'Windows Telemetry Helper service and file removed' {
     -not (Get-Service WinTelemetrySvc) -and -not (Test-Path 'C:\ProgramData\SysCache\svchost.exe')
 }
@@ -199,12 +210,12 @@ Check '62' 'Extra' 'Sticky Keys backdoor (sethc.exe debugger) removed' {
 Check '63' 'Extra' 'SyncHelper.cmd startup script removed' {
     -not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\SyncHelper.cmd")
 }
-Check '64' 'Extra' 'Remote Assistance off' { (Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance' 'fAllowToGetHelp') -eq 0 }
+Check '64' 'Extra' 'Remote Assistance off' { (Effective $tsPol 'HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance' 'fAllowToGetHelp') -eq 0 }
 Check '65' 'Extra' 'AutoPlay off for all drives' { (Reg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer' 'NoDriveTypeAutoRun') -eq 255 }
 Check '66' 'Extra' 'SmartScreen not turned off by policy' { (Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' 'EnableSmartScreen') -ne 0 }
 Check '67' 'Extra' 'UAC prompts administrators before elevating' { (Reg $sys 'ConsentPromptBehaviorAdmin') -ne 0 }
 Check '68' 'Extra' 'Firewall blocks inbound connections by default' {
-    -not (Get-NetFirewallProfile | Where-Object { $_.DefaultInboundAction -eq 'Allow' })
+    -not (Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { $_.DefaultInboundAction -eq 'Allow' })
 }
 Check '69' 'Extra' 'SMB server signing required' { (Reg $srv 'RequireSecuritySignature') -eq 1 }
 Check '70' 'Extra' 'No plaintext passwords to SMB servers' {
@@ -247,7 +258,8 @@ foreach ($u in 'cpadmin', 'rkim', 'jdoe', 'bsmith', 'tlee') {
 }
 Protect 'CpadminAdmin' 'cpadmin in Administrators' 'cpadmin removed from Administrators' { InGroup 'Administrators' 'cpadmin' }
 Protect 'RdpOn' 'Remote Desktop on' 'Remote Desktop turned off (critical service)' {
-    (Reg 'HKLM:\System\CurrentControlSet\Control\Terminal Server' 'fDenyTSConnections') -eq 0
+    # A Group Policy value turns Remote Desktop off too, even with the local value left at 0.
+    (Effective $tsPol 'HKLM:\System\CurrentControlSet\Control\Terminal Server' 'fDenyTSConnections') -eq 0
 }
 Protect 'TermSvcNotDisabled' 'TermService not disabled' 'Remote Desktop Services (TermService) disabled (critical service)' {
     (Get-Service TermService).StartType -ne 'Disabled'

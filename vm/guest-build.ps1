@@ -162,7 +162,7 @@ function Initialize-Winget {
     catch { Say "  $($_.Exception.Message)" Yellow }
     for ($i = 0; $i -lt 30 -and -not (Get-Command winget.exe -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 10 }
     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-        Say 'winget is not available, so Wireshark, Nmap and TightVNC will not be installed.' Yellow
+        Say 'winget is not available, so Wireshark, Nmap, TightVNC and qBittorrent will not be installed.' Yellow
     }
 }
 

@@ -96,4 +96,4 @@ New-SmbShare -Name Training -Path $training -FullAccess Everyone | Out-Null
 # --- Forensics question 4 ---
 Copy-Item "$here\..\scenario\extra\Forensics Question 4.txt" 'C:\Users\Public\Desktop' -Force
 
-Write-Host 'Extra layer done.' -ForegroundColor Green
+Write-Host 'Extra layer done. Reboot, check that Defender real-time protection is off, run check\check.ps1 -Baseline, then shut down and take the Vulnerable snapshot.' -ForegroundColor Green
