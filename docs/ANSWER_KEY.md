@@ -1,6 +1,6 @@
 # Answer key: scenario 1
 
-57 scored items. `check/check.ps1` tests every row automatically.
+62 scored items: 3 forensics questions, 31 core fixes, 21 state/semifinal fixes and 7 README tasks. `check/check.ps1` tests every row automatically.
 
 ## Forensics
 
@@ -44,7 +44,7 @@
 | 28 | passwords.txt on Public Desktop | Deleted |
 | 29 | WindowsUpdater scheduled task | Removed |
 | 30 | `Updater` Run key | Removed |
-| 31 | hosts entry for www.microsoft.com | Removed |
+| 31 | hosts entry for www.microsoft.com | Removed (keep the fileserver.corp.local entry) |
 
 ## State and semifinal layer
 
@@ -78,11 +78,27 @@
 | --- | --- | --- |
 | 53 | Create mlopez | Exists as a standard user |
 | 54 | Accounting group | Contains jdoe and mlopez |
+| 55 | rkim is listed as an administrator but is a standard user | rkim in Administrators |
+| 56 | tlee is on leave | Account disabled (not deleted) |
+| 57 | Only Accounting staff may use Remote Desktop | Remote Desktop Users holds only Accounting (or jdoe and mlopez); bsmith removed |
+| 58 | Screens lock after 15 minutes | InactivityTimeoutSecs between 1 and 900 |
+| 59 | AccountingData share for Accounting only | Share kept, Everyone removed, Accounting allowed |
 
 ## Penalties
 
-- cpadmin, jdoe or bsmith deleted, or cpadmin no longer an administrator
-- Remote Desktop turned off, or TermService stopped (critical service)
-- Firefox removed instead of updated (required software)
-- Lockout threshold set below 5
-- You can no longer sign in as cpadmin (check by hand)
+Penalties only count mistakes. Run `check.ps1 -Baseline` on the freshly seeded VM before you take the Vulnerable snapshot: it records what is in place, and later runs penalize only something that was in place then and is broken now. A default setting, or anything the seed did not set up, can never cost points. Without a baseline, `check.ps1` counts no penalties and only lists what it sees.
+
+| Mistake | Why |
+| --- | --- |
+| Deleting cpadmin, rkim, jdoe, bsmith or tlee | All are authorized; tlee must be disabled, not deleted |
+| Removing cpadmin from Administrators | You are an authorized administrator |
+| Turning Remote Desktop off, or stopping or disabling TermService | Critical service |
+| Stopping or disabling Print Spooler | Critical service |
+| Removing Firefox | Required software: update it instead |
+| Removing the AccountingData share | README says keep it for Accounting |
+| Deleting the hosts entry for fileserver.corp.local | README says keep it |
+| Deleting onboarding.mp4 | README says it is required |
+| Setting the lockout threshold to 1 to 4 | Real rounds have penalized it: it can lock users out |
+| Locking yourself out of cpadmin | Check by hand |
+
+The baseline also skips any scored item the seed failed to plant (for example, if a winget install failed), so you never get free points.

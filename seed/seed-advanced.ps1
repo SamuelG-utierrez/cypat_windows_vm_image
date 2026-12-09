@@ -91,8 +91,31 @@ $ffPol = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox'
 New-Item $ffPol -Force | Out-Null
 Set-ItemProperty $ffPol DisableAppUpdate 1
 
-# --- README groundwork (the fix is left for the hardening script) ---
+# --- README groundwork (the fixes are left for the hardening script) ---
 New-LocalGroup Accounting -ErrorAction SilentlyContinue | Out-Null
+
+# rkim is an authorized administrator in the README but starts as a standard user.
+net user rkim 'Kim!Secure2026' /add
+# tlee is on leave: the README says to disable the account, not delete it.
+net user tlee 'Lee!Secure2026' /add
+# Only Accounting staff should be in Remote Desktop Users; bsmith is not one of them.
+net localgroup "Remote Desktop Users" bsmith /add
+
+# AccountingData must stay shared, but only to the Accounting group.
+New-Item C:\AccountingData -ItemType Directory -Force | Out-Null
+Set-Content C:\AccountingData\Q4-ledger.csv 'Account,Amount'
+New-SmbShare -Name AccountingData -Path C:\AccountingData -FullAccess Everyone | Out-Null
+
+# Things the README protects. Deleting them is a penalty, so a script that
+# resets the whole hosts file or deletes every .mp4 gets caught.
+Add-Content C:\Windows\System32\drivers\etc\hosts "`r`n10.0.0.25 fileserver.corp.local"
+New-Item C:\Users\Public\Documents\Training -ItemType Directory -Force | Out-Null
+New-Item C:\Users\Public\Documents\Training\onboarding.mp4 -ItemType File -Force | Out-Null
+
+# Print Spooler is a critical service in the README. It is on by default;
+# make sure it is running so the baseline records it.
+Set-Service Spooler -StartupType Automatic
+Start-Service Spooler
 
 # --- Scenario README and forensics questions on the Public Desktop ---
 $desk = 'C:\Users\Public\Desktop'
@@ -104,4 +127,4 @@ $hash = (Get-FileHash "$bd\svchost.exe" -Algorithm SHA256).Hash
 Set-ItemProperty 'HKLM:\SOFTWARE\CypatPractice' ForensicsQ3 $hash
 Write-Host "Forensics Q3 answer (SHA256): $hash"
 
-Write-Host 'Advanced layer done. Reboot, check that Defender real-time protection is off, then shut down and take the Vulnerable snapshot.' -ForegroundColor Green
+Write-Host 'Advanced layer done. Reboot, check that Defender real-time protection is off, run check\check.ps1 -Baseline, then shut down and take the Vulnerable snapshot.' -ForegroundColor Green

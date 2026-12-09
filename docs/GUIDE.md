@@ -2,7 +2,7 @@
 
 Build one Windows 11 VM in VMware Workstation Pro, save two snapshots (Clean and Vulnerable), and revert to Vulnerable before every run of your hardening script.
 
-**Target difficulty:** a state round, leaning toward semifinals. The scenario has 57 scored items (3 forensics questions, 52 fixes, 2 README tasks) plus penalty traps. That is more than most real rounds on purpose: a script that clears it should handle a semifinal image.
+**Target difficulty:** a state round, leaning toward semifinals. The scenario has 62 scored items (3 forensics questions, 52 fixes, 7 README tasks) plus penalty traps. That is more than most real rounds on purpose: a script that clears it should handle a semifinal image. Penalties only count mistakes your script makes (see step 6).
 
 ## The loop
 
@@ -63,11 +63,26 @@ Inside the VM, signed in as cpadmin:
 
 See [ANSWER_KEY.md](ANSWER_KEY.md) for every planted item.
 
-## 6. Snapshot: Vulnerable
+## 6. Record the baseline
+
+Still before the snapshot, in an admin PowerShell window:
+
+```powershell
+& '\\vmware-host\Shared Folders\cypat_windows_vm_image\check\check.ps1' -Baseline
+```
+
+This records what is in place before any hardening, and the record is saved in the snapshot. Later runs then:
+
+- give a penalty only when something that was in place at baseline is broken, so a default setting or something the seed missed never costs points
+- skip any scored item the seed failed to plant, so you never get free points
+
+It should say all 62 items are vulnerable. If it lists items that are already fixed, re-run that seed step and record again with `-Baseline -Force`.
+
+## 7. Snapshot: Vulnerable
 
 Shut down, then take a snapshot named `Vulnerable - scenario 1`.
 
-## 7. Each test run
+## 8. Each test run
 
 1. **VM > Snapshot > Revert to Snapshot** > `Vulnerable - scenario 1`, power on, sign in as cpadmin.
 2. Answer the forensics questions first, as you would in a round.
